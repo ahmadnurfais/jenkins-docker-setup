@@ -1,0 +1,37 @@
+name: jenkins
+
+services:
+  agent:
+    build:
+      context: ./agent
+    image: jenkins-agent:latest
+    restart: "no"
+    init: true
+    environment:
+      JENKINS_URL: "${JENKINS_URL:?Set JENKINS_URL to the controller address}"
+      JENKINS_AGENT_NAME: "${JENKINS_AGENT_NAME:-agent-build}"
+      JENKINS_AGENT_WORKDIR: "${JENKINS_AGENT_WORKDIR:-/home/jenkins/agent}"
+      JENKINS_WEB_SOCKET: "true"
+    secrets:
+      - agent-secret
+    volumes:
+      - ${JENKINS_AGENT_WORKDIR:-/home/jenkins/agent}:${JENKINS_AGENT_WORKDIR:-/home/jenkins/agent}
+      - /var/run/docker.sock:/var/run/docker.sock
+    group_add:
+      - "${DOCKER_SOCKET_GID:?Set DOCKER_SOCKET_GID to the host Docker socket group}"
+    networks:
+      - jenkins
+    cpus: 6
+    mem_limit: 8g
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+secrets:
+  agent-secret:
+    file: ./secrets/agent-secret
+
+networks:
+  jenkins:
+    name: jenkins-network

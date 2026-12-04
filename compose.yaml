@@ -1,0 +1,39 @@
+name: jenkins
+
+services:
+  controller:
+    build:
+      context: ./controller
+    image: jenkins-controller:latest
+    restart: "on-failure:5"
+    init: true
+    ports:
+      - "127.0.0.1:9080:8080"
+    environment:
+      JAVA_OPTS: "-Xms256m -Xmx1024m"
+    volumes:
+      - ${JENKINS_HOME_SOURCE:-controller-home}:/var/jenkins_home
+    networks:
+      - jenkins
+    cpus: 2
+    mem_limit: 2g
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - curl --fail --silent http://localhost:8080/login >/dev/null
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
+
+volumes:
+  controller-home:
+    name: jenkins-controller-home
+
+networks:
+  jenkins:
+    name: jenkins-network
