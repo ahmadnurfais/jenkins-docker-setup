@@ -187,29 +187,88 @@ docker compose -f compose.agent.yaml exec agent go version
 Run only the checks for installed tools. Each must report the intended version;
 complete verification with the job that needs the tool.
 
-### Optional external-service networks
+## Optional external-service networks
 
-The base agent requires no project-specific external network. For services on the same
-Docker host, edit `compose.agent.network.yaml` and set `networks.external-services.name`
-to an existing Docker network name. List available networks with:
+The base controller and agent require no project-specific external networks. Attach
+the component that performs the external request:
+
+| Request origin | Overlay | Service attachment |
+| --- | --- | --- |
+| Agent build step | `compose.agent.network.yaml` | `services.agent.networks` |
+| Controller feature or plugin | `compose.controller.network.yaml` | `services.controller.networks` |
+
+Each overlay applies on the host running its role. Configure both when both components
+need access to services on their respective hosts.
+
+### Prerequisites and configuration
+
+The external service must be running on the same Docker host and attached to an existing
+network. It must listen on the container port used by the integration. The Jenkins role
+must already have its required `.env`, data, and secret settings.
+
+List available networks:
 
 ```bash
 docker network ls
 ```
 
-For multiple networks, add an entry under `networks` for each existing network and attach
-the agent to each entry under `services.agent.networks`. Services sharing one network need
-only one attachment. The overlay contains deployment-specific edits; preserve them during
-setup updates. Network names do not belong in `.env`.
+Inspect the service container's network names and aliases, replacing `SERVICE_CONTAINER_NAME`:
 
-Validate and start with the overlay after configuring it:
+```bash
+docker inspect SERVICE_CONTAINER_NAME --format '{{json .NetworkSettings.Networks}}'
+```
+
+In the selected overlay, set `networks.external-services.name` to the existing network
+name. The generic template uses `replace-with-existing-network`, which must be replaced
+before startup. Network names belong in the overlay, not `.env`.
+
+For multiple networks, declare each network under `networks` and attach the selected
+service to each declaration under `services.agent.networks` or
+`services.controller.networks`. Services sharing one network need one attachment.
+Preserve deployment-specific overlay edits during setup updates.
+
+### Agent commands
+
+Run from the setup directory on the agent host. Validate before applying; `config --quiet`
+must exit with no errors. Wait for the agent to have no active builds before `up`, which
+can recreate it and interrupt its connection:
 
 ```bash
 docker compose -f compose.agent.yaml -f compose.agent.network.yaml config --quiet
 docker compose -f compose.agent.yaml -f compose.agent.network.yaml up -d agent
 ```
 
-Use the same file selection for subsequent agent commands to retain that attachment.
+Check the connection and network membership:
+
+```bash
+docker compose -f compose.agent.yaml -f compose.agent.network.yaml logs --tail 50 agent
+docker inspect jenkins-agent-1 --format '{{json .NetworkSettings.Networks}}'
+```
+
+Confirm `WebSocket connection open`, `Connected`, and the expected network names.
+
+### Controller commands
+
+Run from the setup directory on the controller host. Validate before applying. Schedule
+an idle maintenance window: `up` can recreate the controller and cause a brief outage.
+The existing data mount remains in use:
+
+```bash
+docker compose -f compose.yaml -f compose.controller.network.yaml config --quiet
+docker compose -f compose.yaml -f compose.controller.network.yaml up -d --wait --wait-timeout 300 controller
+```
+
+Confirm startup reports a healthy controller, then inspect its network membership:
+
+```bash
+docker inspect jenkins-controller-1 --format '{{json .NetworkSettings.Networks}}'
+```
+
+### Connection verification
+
+Verify the actual job or controller feature that uses the external service. Network
+membership alone does not prove that the address, credentials, or operation works.
+Use the same overlay selection for subsequent `up` commands to retain the attachments.
 The overlay attaches to existing networks; it does not create networks or start external
 services. Configure service addresses and credentials in the jobs that use them. Containers
 started by a job need their own network attachments; they do not inherit the agent's networks.

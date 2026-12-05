@@ -1,0 +1,9 @@
+services:
+  controller:
+    networks:
+      - external-services
+
+networks:
+  external-services:
+    external: true
+    name: replace-with-existing-network
